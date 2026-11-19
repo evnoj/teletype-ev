@@ -73,6 +73,14 @@ void tele_profile_delay(uint8_t d) {
 #define RATE_CV 6
 #define SS_TIMEOUT 90 /* minutes */ * 60 * 100
 
+// the key timer drives both key repeat and the front button long press, so the
+// tick counts below must be rescaled whenever RATE_KEY changes. keeping it
+// equal to the screen refresh period means each repeat lands in its own frame,
+// so held keys scroll evenly rather than dropping a frame periodically
+#define RATE_KEY 63              /* ms, also the key repeat interval */
+#define KEY_REPEAT_DELAY_TICKS 2 /* ~250ms before a held key repeats */
+#define FRONT_HOLD_TICKS 17      /* ~1.1s front button long press */
+
 
 ////////////////////////////////////////////////////////////////////////////////
 // globals (defined in globals.h)
@@ -120,6 +128,8 @@ static aout_t aout[4];
 static bool metro_timer_enabled;
 static uint8_t front_timer;
 static uint8_t mod_key = 0, hold_key, hold_key_count = 0;
+static bool capslock_held = false;   // Track when CapsLock is being held
+static bool capslock_active = false; // Track when CapsLock toggle is active
 static uint64_t last_adc_tick = 0;
 static midi_behavior_t midi_behavior;
 
@@ -389,7 +399,7 @@ void handler_Front(int32_t data) {
             set_mode(M_PRESET_R);
         }
         else
-            front_timer = 15;
+            front_timer = FRONT_HOLD_TICKS;
     }
     else {
         if (front_timer) { set_last_mode(); }
@@ -441,8 +451,10 @@ void handler_KeyTimer(int32_t data) {
             front_timer--;
     }
 
-    if (hold_key) {
-        if (hold_key_count > 4)
+    // Only process key repeats if we have a valid hold_key
+    // and it's not CapsLock (which we're treating as a modifier)
+    if (hold_key && hold_key != HID_CAPS_LOCK) {
+        if (hold_key_count > KEY_REPEAT_DELAY_TICKS)
             process_keypress(hold_key, mod_key, true, false);
         else
             hold_key_count++;
@@ -460,21 +472,91 @@ void handler_HidDisconnect(int32_t data) {
 void handler_HidTimer(int32_t data) {
     if (hid_get_frame_dirty()) {
         const int8_t* frame = (const int8_t*)hid_get_frame_data();
+        const int8_t* old_frame = (const int8_t*)hid_get_frame_data(); // Used to check what was in the previous frame
 
+        // Get the original modifier key state
         mod_key = frame[0];
+
+        // Check for CapsLock key press/release
+        bool capslock_in_frame = false;
+        for (size_t j = 2; j < 8; j++) {
+            if (frame[j] == HID_CAPS_LOCK) {
+                capslock_in_frame = true;
+                break;
+            }
+        }
+
+        // Handle CapsLock state change
+        if (capslock_in_frame && !capslock_held) {
+            // CapsLock key was just pressed down
+            capslock_held = true;
+            // Treat CapsLock as a modifier like Ctrl
+            mod_key |= HID_MODIFIER_LEFT_CTRL;
+        }
+        else if (!capslock_in_frame && capslock_held) {
+            // CapsLock key was just released
+            capslock_held = false;
+
+            // Make sure we clear hold_key when CapsLock is released
+            // to prevent unwanted key repeats
+            if (hold_key) {
+                hold_key = 0;
+                hold_key_count = 0;
+            }
+        }
+
+        // If CapsLock is currently being held, add the Ctrl modifier
+        if (capslock_held) {
+            mod_key |= HID_MODIFIER_LEFT_CTRL;
+        }
+
+        // First, check for key releases
+        bool key_released = false;
         for (size_t i = 2; i < 8; i++) {
-            if (frame[i] == 0) {
-                if (i == 2) {
-                    hold_key_count = 0;
+            if (frame[i] == 0 && i == 2 && hold_key != 0) {
+                // A key was released
+                key_released = true;
+                hold_key_count = 0;
+
+                // Don't process the CapsLock key itself as a regular key
+                if (hold_key != HID_CAPS_LOCK) {
                     process_keypress(hold_key, mod_key, false, true);
-                    hold_key = 0;
+                }
+                hold_key = 0;
+                break;
+            }
+        }
+
+        // Next, check for new key presses only if no key was released
+        if (!key_released) {
+            for (size_t i = 2; i < 8; i++) {
+                if (frame[i] != 0 && frame_compare(frame[i]) == false) {
+                    hold_key = frame[i];
+                    hold_key_count = 0;
+
+                    // Don't process the CapsLock key itself as a regular key
+                    if (hold_key != HID_CAPS_LOCK) {
+                        process_keypress(hold_key, mod_key, false, false);
+                    }
+                    break;
                 }
             }
-            else if (frame_compare(frame[i]) == false) {
-                hold_key = frame[i];
-                hold_key_count = 0;
-                process_keypress(hold_key, mod_key, false, false);
+        }
+
+        // If we only have modifiers and no other keys, clear hold_key to prevent unwanted repeats
+        bool has_regular_key = false;
+        for (size_t i = 2; i < 8; i++) {
+            if (frame[i] != 0 && frame[i] != HID_CAPS_LOCK) {
+                has_regular_key = true;
+                break;
             }
+        }
+
+        if (!has_regular_key && hold_key != 0 && hold_key != HID_CAPS_LOCK) {
+            // We have a modifier but no regular key in the frame,
+            // so clear the hold_key to prevent unwanted repeats
+            hold_key = 0;
+            hold_key_count = 0;
         }
 
         set_old_frame(frame);
@@ -854,6 +936,12 @@ void process_keypress(uint8_t key, uint8_t mod_key, bool is_held_key,
 bool process_global_keys(uint8_t k, uint8_t m, bool is_held_key) {
     if (is_held_key)  // none of these want to work with held keys
         return false;
+
+    // <caps lock>: we handle it specially in handler_HidTimer
+    if (k == HID_CAPS_LOCK) {
+        // Don't process CapsLock itself as a regular key
+        return true;
+    }
 
     // <tab>: change modes, live to edit to pattern and back
     if (match_no_mod(m, k, HID_TAB)) {
@@ -1272,7 +1360,7 @@ void initialize_module(void) {
 
     timer_add(&clockTimer, RATE_CLOCK, &clockTimer_callback, NULL);
     timer_add(&cvTimer, RATE_CV, &cvTimer_callback, NULL);
-    timer_add(&keyTimer, 71, &keyTimer_callback, NULL);
+    timer_add(&keyTimer, RATE_KEY, &keyTimer_callback, NULL);
     timer_add(&adcTimer, 61, &adcTimer_callback, NULL);
     timer_add(&refreshTimer, 63, &refreshTimer_callback, NULL);
     timer_add(&gridFaderTimer, 25, &grid_fader_timer_callback, NULL);
