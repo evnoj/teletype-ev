@@ -8,7 +8,8 @@ http://monome.org/docs/teletype
 
 - `src`: source code for the teletype algorithm
 - `module`: `main.c` and additional code for the Eurorack module (e.g. IO and UI)
-- `tests`: algorithm tests
+- `tests`: algorithm tests, plus end-to-end tests of the module (`tests/e2e`)
+- `harness`: emulator test harness (submodule)
 - `simulator`: a (very) simple teletype command parser and simulator
 - `docs`: files used to generate the teletype manual
 
@@ -60,6 +61,34 @@ make test
 
 In the case of line ending issues `make test` may fail, in this case
 `make tests && ./tests` might work better.
+
+### End-to-end tests
+
+`tests/e2e` holds behavior tests that run the whole firmware, unmodified, in an
+emulator. They type on the keyboard, read the screen, send triggers, and measure CV
+and TR outputs on virtual time. They use the
+[monome-avr32-test-harness](harness/README.md) submodule. That needs
+[lima](https://lima-vm.io) and node 24 or later; the first run creates a VM, which
+takes a few minutes.
+
+```bash
+git submodule update --init           # libavr32 and harness
+harness/bin/avr32-harness.js test     # runs tests/e2e/*.test.ts
+```
+
+To explore interactively:
+
+```bash
+H=harness/bin/avr32-harness.js
+$H start                    # boots a teletype; prints a session id
+$H run "CV 1 V 5" "TR.P 2"  # type commands in live mode
+$H screen                   # decoded screen text (--png FILE for an image)
+$H state                    # CV volts, TR states, mode
+$H log --type cv,tr         # timestamped output changes
+```
+
+`harness/bin/avr32-harness.js perf tests/perf/busy-scene.ts --baseline main`
+compares deterministic instruction counts of the firmware with another ref.
 
 ## Ragel
 
