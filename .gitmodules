@@ -1,3 +1,6 @@
 [submodule "libavr32"]
 	path = libavr32
 	url = https://github.com/monome/libavr32.git
+[submodule "harness"]
+	path = harness
+	url = https://github.com/evnoj/monome-avr32-test-harness.git
