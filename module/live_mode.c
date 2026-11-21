@@ -94,8 +94,6 @@ void tele_mute() {
 }
 
 void set_live_submode(u8 submode) {
-    line_editor_set(&le, "");
-    history_line = -1;
     sub_mode = submode;
     dirty = D_ALL;
 }
@@ -105,8 +103,6 @@ void select_dash_screen(uint8_t screen) {
     set_dash_updated();
     if (sub_mode != SUB_MODE_DASH) {
         sub_mode = SUB_MODE_DASH;
-        line_editor_set(&le, "");
-        history_line = -1;
         dirty = D_ALL;
     }
 }
@@ -286,8 +282,6 @@ void init_live_mode() {
 }
 
 void set_live_mode() {
-    line_editor_set(&le, "");
-    history_line = -1;
     if (sub_mode == SUB_MODE_FULLGRID) sub_mode = SUB_MODE_GRID;
     dirty = D_ALL;
 }
