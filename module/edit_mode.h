@@ -6,6 +6,7 @@
 
 void set_edit_mode(void);
 void set_edit_mode_script(uint8_t new_script);
+void edit_mode_scene_loaded(void);
 uint8_t get_edit_script(void);
 void edit_mode_refresh(void);
 void process_edit_keys(uint8_t key, uint8_t mod_key, bool is_held_key);

@@ -1,6 +1,7 @@
 #include "preset_r_mode.h"
 
 // this
+#include "edit_mode.h"
 #include "flash.h"
 #include "globals.h"
 #include "keyboard_helper.h"
@@ -109,6 +110,7 @@ uint8_t screen_refresh_preset_r() {
 void do_preset_read() {
     ss_grid_init(&scene_state);
     flash_read(preset_select, &scene_state, &scene_text, 1, 1, 1);
+    edit_mode_scene_loaded();
     flash_update_last_saved_scene(preset_select);
     ss_set_scene(&scene_state, preset_select);
 

@@ -1229,6 +1229,7 @@ void tele_scene(uint8_t i, uint8_t init_grid, uint8_t init_pattern) {
     if (i >= SCENE_SLOTS) return;
     preset_select = i;
     flash_read(i, &scene_state, &scene_text, init_pattern, init_grid, 0);
+    edit_mode_scene_loaded();
     set_dash_updated();
     if (init_grid) scene_state.grid.scr_dirty = scene_state.grid.grid_dirty = 1;
 }

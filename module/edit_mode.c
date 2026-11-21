@@ -36,22 +36,34 @@ static const uint8_t D_LIST = 1 << 1;
 static const uint8_t D_MESSAGE = 1 << 2;
 static const uint8_t D_ALL = 0xFF;
 static uint8_t dirty;
+static bool le_stale = true;
 
 void set_edit_mode() {
     status = E_OK;
     error_msg[0] = 0;
-    line_no2 = line_no1 = 0;
-    line_editor_set_command(
-        &le, ss_get_script_command(&scene_state, script, line_no1));
+    u8 len = ss_get_script_len(&scene_state, script);
+    if (max(line_no1, line_no2) > len) line_no2 = line_no1 = min(line_no1, len);
+    if (le_stale) {
+        line_no2 = line_no1;
+        line_editor_set_command(
+            &le, ss_get_script_command(&scene_state, script, line_no1));
+        le_stale = false;
+    }
     undo_count = 0;
     dirty = D_ALL;
 }
 
 void set_edit_mode_script(uint8_t new_script) {
+    if (new_script >= EDITABLE_SCRIPT_COUNT)
+        new_script = EDITABLE_SCRIPT_COUNT - 1;
+    if (new_script != script) le_stale = true;
     script = new_script;
-    if (script >= EDITABLE_SCRIPT_COUNT) script = EDITABLE_SCRIPT_COUNT - 1;
     undo_count = 0;
     dirty = D_ALL;
+}
+
+void edit_mode_scene_loaded() {
+    le_stale = true;
 }
 
 uint8_t get_edit_script() {
