@@ -1,6 +1,7 @@
 #ifndef _EDIT_MODE_H_
 #define _EDIT_MODE_H_
 
+#include "state.h"
 #include "stdbool.h"
 #include "stdint.h"
 
@@ -12,5 +13,6 @@ void edit_mode_refresh(void);
 void process_edit_keys(uint8_t key, uint8_t mod_key, bool is_held_key);
 void screen_mutes_updated(void);
 uint8_t screen_refresh_edit(void);
+void draw_script_lines(const scene_script_t *s, uint8_t sel1, uint8_t sel2);
 
 #endif

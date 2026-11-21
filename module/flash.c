@@ -130,6 +130,14 @@ const char *flash_scene_text(uint8_t preset_no, size_t line) {
     return f.scenes[preset_no].text[line];
 }
 
+const scene_script_t *flash_scene_script(uint8_t preset_no, uint8_t script) {
+    return &f.scenes[preset_no].scripts[script];
+}
+
+const scene_pattern_t *flash_scene_patterns(uint8_t preset_no) {
+    return f.scenes[preset_no].patterns;
+}
+
 tele_mode_t flash_last_mode() {
     return f.last_mode;
 }

@@ -459,23 +459,24 @@ uint8_t screen_refresh_edit() {
         dirty &= ~D_MESSAGE;
     }
 
-    char s[32];
     if (dirty & D_LIST) {
-        for (int i = 0; i < 6; i++) {
-            uint8_t a = i >= sel1 && i <= sel2;
-            uint8_t fg =
-                ss_get_script_comment(&scene_state, script, i) ? 0x7 : 0xf;
-            region_fill(&line[i], a);
-            if (ss_get_script_len(&scene_state, script) > i) {
-                print_command(ss_get_script_command(&scene_state, script, i),
-                              s);
-                region_string(&line[i], s, 2, 0, fg, a, 0);
-            }
-        }
-
+        draw_script_lines(&scene_state.scripts[script], sel1, sel2);
         screen_dirty |= 0x3F;
         dirty &= ~D_LIST;
     }
 
     return screen_dirty;
+}
+
+void draw_script_lines(const scene_script_t *s, uint8_t sel1, uint8_t sel2) {
+    char cmd[32];
+    for (int i = 0; i < 6; i++) {
+        uint8_t a = i >= sel1 && i <= sel2;
+        uint8_t fg = s->c[i].comment ? 0x7 : 0xf;
+        region_fill(&line[i], a);
+        if (s->l > i) {
+            print_command(&s->c[i], cmd);
+            region_string(&line[i], cmd, 2, 0, fg, a, 0);
+        }
+    }
 }

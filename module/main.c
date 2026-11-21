@@ -46,6 +46,7 @@
 #include "pattern_mode.h"
 #include "preset_r_mode.h"
 #include "preset_w_mode.h"
+#include "read_mode.h"
 #include "teletype.h"
 #include "teletype_io.h"
 #include "usb_disk_mode.h"
@@ -106,6 +107,7 @@ uint8_t copy_buffer_len = 0;
 static device_config_t device_config;
 static tele_mode_t mode = M_LIVE;
 static tele_mode_t last_mode = M_LIVE;
+static tele_mode_t last_main_mode = M_LIVE;
 static uint32_t ss_counter = 0;
 static u8 grid_connected = 0;
 static u8 grid_control_mode = 0;
@@ -388,7 +390,8 @@ void handler_Front(int32_t data) {
 
         if (grid_connected) {
             grid_control_mode = !grid_control_mode;
-            if (grid_control_mode && mode == M_HELP) set_mode(M_LIVE);
+            if (grid_control_mode && (mode == M_HELP || mode == M_READ))
+                set_mode(M_LIVE);
             grid_set_control_mode(grid_control_mode, mode, &scene_state);
             return;
         }
@@ -608,6 +611,7 @@ void handler_ScreenRefresh(int32_t data) {
         case M_HELP: screen_dirty = screen_refresh_help(); break;
         case M_LIVE: screen_dirty = screen_refresh_live(); break;
         case M_EDIT: screen_dirty = screen_refresh_edit(); break;
+        case M_READ: screen_dirty = screen_refresh_read(); break;
     }
 
     u8 grid = 0;
@@ -668,7 +672,8 @@ static void handler_MonomeConnect(s32 data) {
     timers_set_monome();
     grid_connected = 1;
 
-    if (grid_control_mode && mode == M_HELP) set_mode(M_LIVE);
+    if (grid_control_mode && (mode == M_HELP || mode == M_READ))
+        set_mode(M_LIVE);
     grid_set_control_mode(grid_control_mode, mode, &scene_state);
 
     scene_state.grid.grid_dirty = 1;
@@ -874,7 +879,13 @@ void set_mode(tele_mode_t m) {
             set_help_mode();
             mode = M_HELP;
             break;
+        case M_READ:
+            set_read_mode();
+            mode = M_READ;
+            break;
     }
+    if (mode == M_LIVE || mode == M_EDIT || mode == M_PATTERN)
+        last_main_mode = mode;
     if (mode != M_HELP) flash_update_last_mode(mode);
 }
 
@@ -882,10 +893,16 @@ void set_mode(tele_mode_t m) {
 void set_last_mode() {
     if (mode == last_mode) return;
 
-    if (last_mode == M_LIVE || last_mode == M_EDIT || last_mode == M_PATTERN)
+    if (last_mode == M_LIVE || last_mode == M_EDIT || last_mode == M_PATTERN ||
+        last_mode == M_READ)
         set_mode(last_mode);
     else
         set_mode(M_LIVE);
+}
+
+// defined in globals.h
+void set_last_main_mode() {
+    if (mode != last_main_mode) set_mode(last_main_mode);
 }
 
 // defined in globals.h
@@ -930,6 +947,7 @@ void process_keypress(uint8_t key, uint8_t mod_key, bool is_held_key,
             process_preset_r_keys(key, mod_key, is_held_key);
             break;
         case M_HELP: process_help_keys(key, mod_key, is_held_key); break;
+        case M_READ: process_read_keys(key, mod_key, is_held_key); break;
     }
 }
 
@@ -943,14 +961,27 @@ bool process_global_keys(uint8_t k, uint8_t m, bool is_held_key) {
         return true;
     }
 
-    // <tab>: change modes, live to edit to pattern and back
+    // <tab>: change modes, live to edit to pattern and back, or toggle the
+    // read mode view
     if (match_no_mod(m, k, HID_TAB)) {
         if (mode == M_LIVE)
             set_mode(M_EDIT);
         else if (mode == M_EDIT)
             set_mode(M_PATTERN);
+        else if (mode == M_READ)
+            toggle_read_view();
         else
             set_mode(M_LIVE);
+        return true;
+    }
+    // shift-<tab>: switch between read mode and the last live, edit or
+    // pattern mode
+    else if (match_shift(m, k, HID_TAB)) {
+        if (mode == M_READ)
+            set_mode(last_main_mode);
+        else if ((mode == M_LIVE || mode == M_EDIT || mode == M_PATTERN) &&
+                 read_mode_has_scene())
+            set_mode(M_READ);
         return true;
     }
     // <esc>: preset read mode, or return to last mode

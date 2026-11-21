@@ -6,6 +6,7 @@
 #include "globals.h"
 #include "keyboard_helper.h"
 #include "live_mode.h"
+#include "read_mode.h"
 
 // libavr32
 #include "font.h"
@@ -79,10 +80,13 @@ void process_preset_r_keys(uint8_t k, uint8_t m, bool is_held_key) {
         if (preset_select < SCENE_SLOTS - 1) preset_select++;
         dirty = true;
     }
-    // <enter>: load preset
+    // <enter>: view preset in read mode
     else if (match_no_mod(m, k, HID_ENTER) && !is_held_key) {
-        do_preset_read();
+        set_read_mode_scene(preset_select);
+        set_mode(M_READ);
     }
+    // C-<enter>: load preset
+    else if (match_ctrl(m, k, HID_ENTER) && !is_held_key) { do_preset_read(); }
 }
 
 uint8_t screen_refresh_preset_r() {
@@ -119,5 +123,5 @@ void do_preset_read() {
     run_script(&scene_state, INIT_SCRIPT);
     scene_state.initializing = false;
 
-    set_last_mode();
+    set_last_main_mode();
 }
