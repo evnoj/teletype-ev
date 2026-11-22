@@ -262,11 +262,11 @@ CPPFLAGS = -D BOARD=USER_BOARD -D UHD_ENABLE -D USB_HOST_HUB_SUPPORT
 
 # Extra flags to use when linking
 # NVRAM size may need to change if additional data is to be stored in scenes.
-# Hub patch: 199K (was 200K) — the 32 scenes need ~198.5K, and the freed
-# 1K of program flash is required by the hub driver. NOTE: this moves the
+# 194K (was 200K): the nvram struct is 198,448 bytes (~193.8K), and the freed
+# program flash is needed by the hub driver. NOTE: this moves the
 # NVRAM base, so the first boot after flashing RE-SEEDS ALL SAVED SCENES.
 # Back scenes up (WRITE TO USB) on the previous firmware before flashing.
-LDFLAGS = -Wl,-e,_trampoline,--defsym=__flash_nvram_size__=199K
+LDFLAGS = -Wl,-e,_trampoline,--defsym=__flash_nvram_size__=194K
 
 # Pre- and post-build commands
 PREBUILD_CMD =
