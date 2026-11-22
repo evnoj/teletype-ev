@@ -58,6 +58,10 @@ void set_pattern_selected_value(uint8_t p, uint8_t offset) {
     dirty = true;
 }
 
+void set_pattern_copy_value(int16_t value) {
+    value_copy_buffer = value;
+}
+
 void pattern_up() {
     editing_number = false;
     if (base)
@@ -114,60 +118,89 @@ void note_nudge(int8_t semitones) {
     dirty = true;
 }
 
-void process_pattern_keys(uint8_t k, uint8_t m, bool is_held_key) {
+static void go_to_entry(int16_t i, uint8_t *b, uint8_t *o) {
+    if (i > 0) {
+        *o = (i >> 3) << 3;
+        *b = i & 0x7;
+        int8_t delta = *b - 3;
+        if ((*o + delta > 0) && (*o + delta < 56)) {
+            *o += delta;
+            *b = 3;
+        }
+    }
+    else {
+        *o = 0;
+        *b = 0;
+    }
+}
+
+bool process_pattern_nav_keys(uint8_t k, uint8_t m, const scene_pattern_t *p,
+                              uint8_t *pat, uint8_t *b, uint8_t *o) {
     // <down> or j: move down
     if (match_no_mod(m, k, HID_DOWN) || match_no_mod(m, k, HID_J)) {
-        pattern_down();
+        (*b)++;
+        if (*b == 8) {
+            *b = 7;
+            if (*o < 56) { (*o)++; }
+        }
     }
     // alt-<down> or ctrl-j: move a page down
     else if (match_alt(m, k, HID_DOWN) || match_ctrl(m, k, HID_J)) {
-        editing_number = false;
-        if (offset < 48)
-            offset += 8;
+        if (*o < 48)
+            *o += 8;
         else {
-            offset = 56;
-            base = 7;
+            *o = 56;
+            *b = 7;
         }
-        dirty = true;
     }
     // <up> or k: move up
     else if (match_no_mod(m, k, HID_UP) || match_no_mod(m, k, HID_K)) {
-        pattern_up();
+        if (*b)
+            (*b)--;
+        else if (*o)
+            (*o)--;
     }
     // alt-<up> or ctrl-k: move a page up
     else if (match_alt(m, k, HID_UP) || match_ctrl(m, k, HID_K)) {
-        editing_number = false;
-        if (offset > 8) { offset -= 8; }
+        if (*o > 8) { *o -= 8; }
         else {
-            offset = 0;
-            base = 0;
+            *o = 0;
+            *b = 0;
         }
-        dirty = true;
     }
     // <left> or h: move left
     else if (match_no_mod(m, k, HID_LEFT) || match_no_mod(m, k, HID_H)) {
-        editing_number = false;
-        if (pattern > 0) pattern--;
-        dirty = true;
+        if (*pat > 0) (*pat)--;
     }
     // alt-<left> or ctrl-h: move to the very left
     else if (match_alt(m, k, HID_LEFT) || match_ctrl(m, k, HID_H)) {
-        editing_number = false;
-        base = 0;
-        offset = 0;
-        dirty = true;
+        *b = 0;
+        *o = 0;
     }
     // <right> or l: move right
     else if (match_no_mod(m, k, HID_RIGHT) || match_no_mod(m, k, HID_L)) {
-        editing_number = false;
-        if (pattern < 3) pattern++;
-        dirty = true;
+        if (*pat < 3) (*pat)++;
     }
     // alt-<right> or ctrl-l: move to the very right
     else if (match_alt(m, k, HID_RIGHT) || match_ctrl(m, k, HID_L)) {
+        *b = 7;
+        *o = 56;
+    }
+    // alt-l: go to current length entry
+    else if (match_alt(m, k, HID_L)) { go_to_entry(p[*pat].len - 1, b, o); }
+    // alt-s: go to start entry
+    else if (match_alt(m, k, HID_S)) { go_to_entry(p[*pat].start, b, o); }
+    // alt-e: go to end entry
+    else if (match_alt(m, k, HID_E)) { go_to_entry(p[*pat].end, b, o); }
+    else
+        return false;
+    return true;
+}
+
+void process_pattern_keys(uint8_t k, uint8_t m, bool is_held_key) {
+    if (process_pattern_nav_keys(k, m, ss_patterns_ptr(&scene_state), &pattern,
+                                 &base, &offset)) {
         editing_number = false;
-        base = 7;
-        offset = 56;
         dirty = true;
     }
     // [: decrement by 1
@@ -345,73 +378,16 @@ void process_pattern_keys(uint8_t k, uint8_t m, bool is_held_key) {
         ss_set_pattern_len(&scene_state, pattern, base + offset + 1);
         dirty = true;
     }
-    // alt-l: go to current length entry
-    else if (match_alt(m, k, HID_L)) {
-        editing_number = false;
-        uint16_t l = ss_get_pattern_len(&scene_state, pattern);
-        if (l) {
-            offset = ((l - 1) >> 3) << 3;
-            base = (l - 1) & 0x7;
-            int8_t delta = base - 3;
-            if ((offset + delta > 0) && (offset + delta < 56)) {
-                offset += delta;
-                base = 3;
-            }
-        }
-        else {
-            offset = 0;
-            base = 0;
-        }
-        dirty = true;
-    }
     // shift-s: set start to current position
     else if (match_shift(m, k, HID_S)) {
         editing_number = false;
         ss_set_pattern_start(&scene_state, pattern, offset + base);
         dirty = true;
     }
-    // alt-s: go to start entry
-    else if (match_alt(m, k, HID_S)) {
-        editing_number = false;
-        int16_t start = ss_get_pattern_start(&scene_state, pattern);
-        if (start) {
-            offset = (start >> 3) << 3;
-            base = start & 0x7;
-            int8_t delta = base - 3;
-            if ((offset + delta > 0) && (offset + delta < 56)) {
-                offset += delta;
-                base = 3;
-            }
-        }
-        else {
-            offset = 0;
-            base = 0;
-        }
-        dirty = true;
-    }
     // shift-e: set end to current position
     else if (match_shift(m, k, HID_E)) {
         editing_number = false;
         ss_set_pattern_end(&scene_state, pattern, offset + base);
-        dirty = true;
-    }
-    // alt-e: go to end entry
-    else if (match_alt(m, k, HID_E)) {
-        editing_number = false;
-        int16_t end = ss_get_pattern_end(&scene_state, pattern);
-        if (end) {
-            offset = (end >> 3) << 3;
-            base = end & 0x7;
-            int8_t delta = base - 3;
-            if ((offset + delta > 0) && (offset + delta < 56)) {
-                offset += delta;
-                base = 3;
-            }
-        }
-        else {
-            offset = 0;
-            base = 0;
-        }
         dirty = true;
     }
     // -: negate value
@@ -484,9 +460,8 @@ void process_pattern_knob(uint16_t knob, uint8_t m) {
     }
 }
 
-uint8_t screen_refresh_pattern() {
-    if (!dirty) { return 0; }
-
+void draw_patterns(const scene_pattern_t *p, uint8_t offset,
+                   bool show_playhead) {
     char s[32];
     for (uint8_t y = 0; y < 8; y++) {
         region_fill(&line[y], 0);
@@ -495,21 +470,21 @@ uint8_t screen_refresh_pattern() {
 
         for (uint8_t x = 0; x < 4; x++) {
             uint8_t a = 1;
-            if (ss_get_pattern_len(&scene_state, x) > y + offset) a = 6;
+            if (p[x].len > y + offset) a = 6;
 
-            itoa(ss_get_pattern_val(&scene_state, x, y + offset), s, 10);
+            itoa(p[x].val[y + offset], s, 10);
             font_string_region_clip_right(&line[y], s, (x + 1) * 30 + 4, 0, a,
                                           0);
 
-            if (y + offset >= ss_get_pattern_start(&scene_state, x)) {
-                if (y + offset <= ss_get_pattern_end(&scene_state, x)) {
+            if (y + offset >= p[x].start) {
+                if (y + offset <= p[x].end) {
                     for (uint8_t i = 0; i < 8; i += 2) {
                         line[y].data[i * 128 + (x + 1) * 30 + 6] = 1;
                     }
                 }
             }
 
-            if (y + offset == ss_get_pattern_idx(&scene_state, x)) {
+            if (show_playhead && y + offset == p[x].idx) {
                 line[y].data[2 * 128 + (x + 1) * 30 + 6] = 11;
                 line[y].data[3 * 128 + (x + 1) * 30 + 6] = 11;
                 line[y].data[4 * 128 + (x + 1) * 30 + 6] = 11;
@@ -517,6 +492,21 @@ uint8_t screen_refresh_pattern() {
         }
     }
 
+    for (uint8_t y = 0; y < 64; y += 2) {
+        line[y >> 3].data[(y & 0x7) * 128 + 8] = 1;
+    }
+
+    for (uint8_t y = 0; y < 8; y++) {
+        line[(offset + y) >> 3].data[((offset + y) & 0x7) * 128 + 8] = 6;
+    }
+}
+
+uint8_t screen_refresh_pattern() {
+    if (!dirty) { return 0; }
+
+    draw_patterns(ss_patterns_ptr(&scene_state), offset, true);
+
+    char s[32];
     if (editing_number) {
         font_string_region_clip_right(&line[base], "      ",
                                       (pattern + 1) * 30 + 4, 0, 0xf, 0);
@@ -542,15 +532,6 @@ uint8_t screen_refresh_pattern() {
             font_string_region_clip_right(&line[y - offset], "<",
                                           (x + 1) * 30 + 9, 0, 0xf, 0);
         }
-    }
-
-
-    for (uint8_t y = 0; y < 64; y += 2) {
-        line[y >> 3].data[(y & 0x7) * 128 + 8] = 1;
-    }
-
-    for (uint8_t y = 0; y < 8; y++) {
-        line[(offset + y) >> 3].data[((offset + y) & 0x7) * 128 + 8] = 6;
     }
 
     dirty = false;

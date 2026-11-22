@@ -28,7 +28,8 @@ typedef enum {
     M_PATTERN,
     M_PRESET_W,
     M_PRESET_R,
-    M_HELP
+    M_HELP,
+    M_READ
 } tele_mode_t;
 
 // device config
@@ -38,6 +39,7 @@ typedef struct {
 
 void set_mode(tele_mode_t mode);
 void set_last_mode(void);
+void set_last_main_mode(void);
 void clear_delays_and_slews(scene_state_t *ss);
 
 void assign_main_event_handlers(void);

@@ -36,22 +36,34 @@ static const uint8_t D_LIST = 1 << 1;
 static const uint8_t D_MESSAGE = 1 << 2;
 static const uint8_t D_ALL = 0xFF;
 static uint8_t dirty;
+static bool le_stale = true;
 
 void set_edit_mode() {
     status = E_OK;
     error_msg[0] = 0;
-    line_no2 = line_no1 = 0;
-    line_editor_set_command(
-        &le, ss_get_script_command(&scene_state, script, line_no1));
+    u8 len = ss_get_script_len(&scene_state, script);
+    if (max(line_no1, line_no2) > len) line_no2 = line_no1 = min(line_no1, len);
+    if (le_stale) {
+        line_no2 = line_no1;
+        line_editor_set_command(
+            &le, ss_get_script_command(&scene_state, script, line_no1));
+        le_stale = false;
+    }
     undo_count = 0;
     dirty = D_ALL;
 }
 
 void set_edit_mode_script(uint8_t new_script) {
+    if (new_script >= EDITABLE_SCRIPT_COUNT)
+        new_script = EDITABLE_SCRIPT_COUNT - 1;
+    if (new_script != script) le_stale = true;
     script = new_script;
-    if (script >= EDITABLE_SCRIPT_COUNT) script = EDITABLE_SCRIPT_COUNT - 1;
     undo_count = 0;
     dirty = D_ALL;
+}
+
+void edit_mode_scene_loaded() {
+    le_stale = true;
 }
 
 uint8_t get_edit_script() {
@@ -447,23 +459,24 @@ uint8_t screen_refresh_edit() {
         dirty &= ~D_MESSAGE;
     }
 
-    char s[32];
     if (dirty & D_LIST) {
-        for (int i = 0; i < 6; i++) {
-            uint8_t a = i >= sel1 && i <= sel2;
-            uint8_t fg =
-                ss_get_script_comment(&scene_state, script, i) ? 0x7 : 0xf;
-            region_fill(&line[i], a);
-            if (ss_get_script_len(&scene_state, script) > i) {
-                print_command(ss_get_script_command(&scene_state, script, i),
-                              s);
-                region_string(&line[i], s, 2, 0, fg, a, 0);
-            }
-        }
-
+        draw_script_lines(&scene_state.scripts[script], sel1, sel2);
         screen_dirty |= 0x3F;
         dirty &= ~D_LIST;
     }
 
     return screen_dirty;
+}
+
+void draw_script_lines(const scene_script_t *s, uint8_t sel1, uint8_t sel2) {
+    char cmd[32];
+    for (int i = 0; i < 6; i++) {
+        uint8_t a = i >= sel1 && i <= sel2;
+        uint8_t fg = s->c[i].comment ? 0x7 : 0xf;
+        region_fill(&line[i], a);
+        if (s->l > i) {
+            print_command(&s->c[i], cmd);
+            region_string(&line[i], cmd, 2, 0, fg, a, 0);
+        }
+    }
 }
