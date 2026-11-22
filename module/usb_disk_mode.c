@@ -22,6 +22,7 @@
 #include "fs_com.h"
 #include "navigation.h"
 #include "print_funcs.h"
+#include "uhd.h"
 #include "uhi_msc.h"
 #include "uhi_msc_mem.h"
 #include "usb_protocol_msc.h"
@@ -111,6 +112,24 @@ void tele_usb_disk() {
     print_dbg("\r\nusb");
     uint8_t lun_state = 0;
 
+    // Reset the FAT navigation state, INCLUDING the sector cache. The cache
+    // descriptor is a zero-initialized global whose empty marker is 0xFF, so
+    // untouched it claims "LUN 0, sector 0 already loaded" and mount reads
+    // 512 zero bytes instead of the MBR (FS_ERR_NO_FORMAT on a good stick).
+    // The stock code survived by accident: fat_check_device()'s first TUR on
+    // a fresh drive returned BUSY, whose retry path calls fat_cache_reset().
+    // The MSC media gate in handler_MscConnect walks the LUN to GOOD before
+    // the FAT layer ever runs, so that accidental reset no longer happens.
+    nav_reset();
+
+    // The bulk NAK throttle in the USBB host driver freezes a NAKed bulk pipe
+    // until the next SOF, which serializes MSC scene read/write to one token
+    // per 1 ms frame. Disk mode is exclusive -- the grid/MIDI handlers are
+    // swapped out (assign_msc_event_handlers), so nothing else is on the bus
+    // and the throttle only slows us down here. Run full-speed; restore it on
+    // exit so the grid/MIDI starvation cure is back for normal operation.
+    uhd_bulk_nak_throttle_set(false);
+
     for (uint8_t lun = 0; (lun < uhi_msc_mem_get_lun()) && (lun < 8); lun++) {
         // print_dbg("\r\nlun: ");
         // print_dbg_ulong(lun);
@@ -142,6 +161,9 @@ void tele_usb_disk() {
 
         nav_exit();
     }
+
+    // restore the bulk NAK throttle disabled at entry
+    uhd_bulk_nak_throttle_set(true);
 }
 
 bool tele_usb_disk_write_operation(uint8_t* plun_state, uint8_t* plun) {

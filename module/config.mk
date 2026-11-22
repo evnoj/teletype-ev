@@ -142,6 +142,7 @@ CSRCS = \
 	../libavr32/src/util.c					\
 	../libavr32/src/usb/cdc/cdc.c				\
 	../libavr32/src/usb/cdc/uhi_cdc.c			\
+	../libavr32/src/usb/hub/uhi_hub.c			\
 	../libavr32/src/usb/ftdi/ftdi.c				\
 	../libavr32/src/usb/ftdi/uhi_ftdi.c			\
 	../libavr32/src/usb/hid/hid.c				\
@@ -185,6 +186,7 @@ INC_PATH = \
 	../src							\
 	../src/usb						\
 	../src/usb/cdc						\
+	../src/usb/hub						\
 	../src/usb/ftdi						\
 	../src/usb/hid						\
 	../src/usb/midi						\
@@ -256,11 +258,15 @@ CFLAGS = -fshort-enums -fno-common
 # The most relevant symbols to define for the preprocessor are:
 #   BOARD      Target board in use, see boards/board.h for a list.
 #   EXT_BOARD  Optional extension board in use, see boards/board.h for a list.
-CPPFLAGS = -D BOARD=USER_BOARD -D UHD_ENABLE
+CPPFLAGS = -D BOARD=USER_BOARD -D UHD_ENABLE -D USB_HOST_HUB_SUPPORT
 
 # Extra flags to use when linking
 # NVRAM size may need to change if additional data is to be stored in scenes.
-LDFLAGS = -Wl,-e,_trampoline,--defsym=__flash_nvram_size__=200K
+# Hub patch: 199K (was 200K) — the 32 scenes need ~198.5K, and the freed
+# 1K of program flash is required by the hub driver. NOTE: this moves the
+# NVRAM base, so the first boot after flashing RE-SEEDS ALL SAVED SCENES.
+# Back scenes up (WRITE TO USB) on the previous firmware before flashing.
+LDFLAGS = -Wl,-e,_trampoline,--defsym=__flash_nvram_size__=199K
 
 # Pre- and post-build commands
 PREBUILD_CMD =

@@ -50,6 +50,7 @@
 #include "teletype.h"
 #include "teletype_io.h"
 #include "usb_disk_mode.h"
+#include "uhi_msc_mem.h" // uhi_msc_mem_test_unit_ready() — media-present check
 
 #ifdef TELETYPE_PROFILE
 #include "profile.h"
@@ -312,6 +313,9 @@ void metroTimer_callback(void* o) {
 
 // monome polling callback
 static void monome_poll_timer_callback(void* obj) {
+    // keep grid bulk traffic off the bus while another device enumerates —
+    // a pending grid IN does not survive a concurrent heavy enumeration
+    if (usb_enumeration_active) return;
     // asynchronous, non-blocking read
     // UHC callback spawns appropriate events
     serial_read();
@@ -571,6 +575,34 @@ void handler_HidTimer(int32_t data) {
 }
 
 void handler_MscConnect(int32_t data) {
+    // A mass-storage device (e.g. an SD card reader) enumerates even with NO
+    // media inserted, and enumeration discards the read-capacity result — so a
+    // bare connect event doesn't mean there's a drive to use. Only enter the
+    // USB-disk dialog if a LUN reports ready media; otherwise an empty reader
+    // (common in USB-C docks) would hijack the UI and block grid/HID until it's
+    // physically unplugged.
+    //
+    // A freshly-connected drive walks through unit-attention sense codes that
+    // ASF's default mapping reports as CTRL_FAIL (e.g. 0x29 power-on reset),
+    // then the LUN-change notification (CTRL_BUSY), before finally answering
+    // CTRL_GOOD — so FAIL and BUSY both mean "poll again". Only
+    // CTRL_NO_PRESENT (medium not present) is a definitive empty reader.
+    // test-unit-ready is blocking; the try budget bounds the wait so a
+    // misbehaving drive can't hang the module.
+    bool media_ready = false;
+    for (uint8_t lun = 0; lun < uhi_msc_mem_get_lun(); lun++) {
+        for (uint8_t tries = 0; tries < 20; tries++) {
+            Ctrl_status s = uhi_msc_mem_test_unit_ready(lun);
+            if (s == CTRL_GOOD) {
+                media_ready = true;
+                break;
+            }
+            if (s == CTRL_NO_PRESENT) break; // definitive: no media in this LUN
+        }
+        if (media_ready) break;
+    }
+    if (!media_ready) return; // no media: stay in the normal app UI
+
     // disable event handlers while doing USB write
     assign_msc_event_handlers();
 
@@ -627,7 +659,24 @@ void handler_ScreenRefresh(int32_t data) {
 #endif
 }
 
+// Defer the monome setup dialogue until USB enumeration has been quiet for
+// this many RATE_CLOCK (10 ms) ticks. Running it concurrently with a
+// following device's enumeration (grid on a lower hub port than a composite
+// device like the Analog Rytm) corrupts the grid's bulk traffic and leaves
+// the grid dark. See USB_DOCK_NOTES.md on the hub branch.
+#define MONOME_SETUP_QUIET_TICKS 5
+static u8 monome_setup_pending;
+
 void handler_EventTimer(int32_t data) {
+    // pending monome setup: wait for MONOME_SETUP_QUIET_TICKS consecutive
+    // ticks with no enumeration in flight, then run the setup dialogue
+    if (monome_setup_pending) {
+        if (usb_enumeration_active)
+            monome_setup_pending = MONOME_SETUP_QUIET_TICKS;
+        else if (--monome_setup_pending == 0)
+            monome_setup_mext();
+    }
+
     tele_tick(&scene_state, RATE_CLOCK);
 
     if (ss_counter < SS_TIMEOUT) {
@@ -659,7 +708,7 @@ static void handler_FtdiConnect(s32 data) {
 }
 
 static void handler_SerialConnect(s32 data) {
-    monome_setup_mext();
+    monome_setup_pending = MONOME_SETUP_QUIET_TICKS;
 }
 
 static void handler_FtdiDisconnect(s32 data) {
