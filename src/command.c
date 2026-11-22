@@ -14,6 +14,7 @@ void copy_command(tele_command_t *dst, const tele_command_t *src) {
 void copy_post_command(tele_command_t *dst, const tele_command_t *src) {
     dst->length = src->length - src->separator - 1;
     dst->separator = -1;
+    dst->comment_len = 0;
     memcpy(dst->data, &src->data[src->separator + 1],
            dst->length * sizeof(tele_data_t));
 }
@@ -65,4 +66,18 @@ void print_command(const tele_command_t *cmd, char *out) {
             }
         }
     }
+
+    if (cmd->comment_len == 0) return;
+    uint8_t text_len = command_comment_text_len(cmd);
+    // guards against garbage in scenes saved before comment_len existed
+    if (text_len > command_comment_room(cmd)) return;
+
+    size_t pos = strlen(out);
+    if (pos && pos < COMMAND_PRINT_MAX) out[pos++] = ' ';
+    for (const char *s = "//"; *s && pos < COMMAND_PRINT_MAX; s++)
+        out[pos++] = *s;
+    const char *text = command_comment_text((tele_command_t *)cmd);
+    for (uint8_t i = 0; i < text_len && pos < COMMAND_PRINT_MAX; i++)
+        out[pos++] = text[i];
+    out[pos] = 0;
 }

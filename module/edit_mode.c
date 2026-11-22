@@ -288,7 +288,7 @@ void process_edit_keys(uint8_t k, uint8_t m, bool is_held_key) {
         for (u8 i = 0; i < copy_buffer_len; i++) {
             if (parse(copy_buffer[i], &command, error_msg) != E_OK) continue;
             if (validate(&command, error_msg) != E_OK) continue;
-            if (command.length == 0) continue;
+            if (command_is_empty(&command)) continue;
 
             ss_insert_script_command(&scene_state, script, idx++, &command);
             if (line_no2 < (SCRIPT_MAX_COMMANDS - 1)) line_no2++;
@@ -339,7 +339,7 @@ void process_edit_keys(uint8_t k, uint8_t m, bool is_held_key) {
             return;  // quit, screen_refresh_edit will display the error message
 
         save_undo();
-        if (command.length == 0) {  // blank line, delete the command
+        if (command_is_empty(&command)) {  // blank line, delete the command
             ss_delete_script_command(&scene_state, script, line_no1);
             if (line_no1 > ss_get_script_len(&scene_state, script)) {
                 line_no1 = ss_get_script_len(&scene_state, script);
@@ -373,7 +373,7 @@ void process_edit_keys(uint8_t k, uint8_t m, bool is_held_key) {
             return;  // quit, screen_refresh_edit will display the error message
 
         save_undo();
-        if (command.length > 0) {
+        if (!command_is_empty(&command)) {
             ss_insert_script_command(&scene_state, script, line_no1, &command);
             if (line_no1 < (SCRIPT_MAX_COMMANDS - 1)) { line_no1++; }
         }
