@@ -109,9 +109,9 @@ test("lines copied in read mode paste into the live scene", async () => {
 test("pattern values copied in read mode paste into pattern mode", async () => {
   const tt = await session({ scenes });
   await openRead(tt);
-  await tt.key("tab", "down", "down", "win-c", "shift-tab", "tab", "tab");
+  await tt.key("tab", "down", "down", "alt-c", "shift-tab", "tab", "tab");
   assert.equal(await tt.mode(), "pattern");
-  await tt.key("win-v");
+  await tt.key("alt-v");
   assert.equal((await tt.vars()).patterns[0].val[0], 30);
 });
 
@@ -168,7 +168,7 @@ test("edit mode discards typed text after a scene load or a switch to another sc
   const tt = await session({ scenes: { 0: scene({ "1": ["A 1"] }), 3: scenes[3] } });
   await tt.key("tab");
   await tt.type("Y 2");
-  await tt.key("win-f2", "win-f1");
+  await tt.key("alt-f2", "alt-f1");
   assert.equal(await bottomLine(tt), "1 A 1");
 
   await tt.type(" 2");
