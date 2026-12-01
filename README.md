@@ -40,7 +40,9 @@ http://monome.org/docs/teletype
 - `src`: source code for the teletype algorithm
 - `module`: `main.c` and additional code for the Eurorack module (e.g. IO and UI)
 - `tests`: algorithm tests, plus end-to-end tests of the module (`tests/e2e`)
-- `harness`: emulator test harness (submodule)
+- `harness`: emulator test harness (submodule), with two backends: the firmware
+  built for the host against mock hardware, and the real AVR32 binary in an
+  instruction-level emulator
 - `simulator`: a (very) simple teletype command parser and simulator
 - `docs`: files used to generate the teletype manual
 
@@ -120,6 +122,47 @@ $H log --type cv,tr         # timestamped output changes
 
 `harness/bin/avr32-harness.js perf tests/perf/busy-scene.ts --baseline main`
 compares deterministic instruction counts of the firmware with another ref.
+
+#### Two emulators
+
+The same tests and commands run on either of the harness's backends:
+
+- `native` (the default) compiles this firmware's sources for the host against mock
+  hardware. It is fast, a few seconds for the whole suite, and is what you want
+  while writing code or tests.
+- `avr32` runs the real `module/teletype.elf`, the same binary you would flash, in
+  an instruction-level emulator of the AT32UC3B0512 (`harness/avr32emu/`). It is
+  about twenty times slower but behaves like the hardware: real boot and
+  instruction timing, interrupts that preempt the main loop, the firmware's own
+  1001.6 Hz tick, and CPU exceptions where the native build would quietly carry on
+  or crash the host process.
+
+Use `avr32` to confirm a native result, to chase a timing or memory bug, or as a
+pass before flashing. It needs the firmware built first, because it runs the ELF:
+
+```bash
+$H firmware                 # builds module/teletype.elf in the toolchain container
+$H test --backend avr32     # same tests, real binary (~2 minutes)
+$H start --backend avr32; $H run "CV 1 V 5"; $H state
+AVR32_HARNESS_BACKEND=avr32 $H test    # for an agent or CI that sets it once
+```
+
+Rebuild the ELF with `$H firmware` after changing firmware sources; the native
+backend rebuilds itself on `start` or `test`. `$H sessions` shows which backend
+each session uses. Profiling (`perf`, `--profile`) is native only.
+
+Both backends should agree. Where they legitimately differ is timing, so a test
+that samples exactly at a poll edge can pass on one and fail on the other:
+
+- boot takes the firmware's real init time, about 1.5 s of virtual time, so
+  absolute timestamps and `TIME` are offset by it
+- the tick is the firmware's own 1001.6 Hz rather than an ideal 1 kHz
+- input is seen at the firmware's next poll: 47 ms for the keyboard, 20 ms for a
+  grid or arc, 50 ms for the front button
+
+Advance a little past the poll before asserting, rather than assuming an input
+takes effect at once. `harness/avr32emu/BUGS.md` lists firmware bugs that only
+the AVR32 backend shows, with steps to reproduce them on hardware.
 
 ## Ragel
 
