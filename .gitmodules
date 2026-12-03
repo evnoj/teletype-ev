@@ -3,4 +3,4 @@
 	url = https://github.com/evnoj/libavr32-ev
 [submodule "harness"]
 	path = harness
-	url = https://github.com/evnoj/monome-avr32-test-harness.git
+	url = https://github.com/evnoj/avr32-emulator-harness.git

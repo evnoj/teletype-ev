@@ -100,7 +100,7 @@ In the case of line ending issues `make test` may fail, in this case
 `tests/e2e` holds behavior tests that run the whole firmware, unmodified, in an
 emulator. They type on the keyboard, read the screen, send triggers, and measure CV
 and TR outputs on virtual time, through the TypeScript API of the
-[monome-avr32-test-harness](harness/README.md) submodule.
+[avr32-emulator-harness](harness/README.md) submodule.
 
 ```bash
 mise run test          # build what is needed, then run tests/e2e/*.test.ts
