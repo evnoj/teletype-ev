@@ -145,6 +145,15 @@ To run a subset, call node directly once the artifacts exist:
 `node --test tests/e2e/live.test.ts` (add `AVR32_HARNESS_BACKEND=avr32` for the real
 binary).
 
+`tests/e2e/i2c-realistic.test.ts` tests teletype as an i2c leader on a bus that
+behaves like the wire (`{ i2c: "realistic" }`, see the harness README and
+`harness/avr32emu/I2C.md`): byte timing, an empty bus, stuck lines, and two
+teletypes arbitrating. It needs the real firmware's TWI driver, so it only runs
+under `mise run test:avr32`; on the native backend one test checks that the
+mode is refused. Tests marked "(finding)" assert what the firmware does today
+where that is a bug (`harness/avr32emu/BUGS.md`, "i2c"); the `todo` next to
+them says what it should do.
+
 #### Two emulators
 
 The same tests and commands run on either of the harness's backends:
