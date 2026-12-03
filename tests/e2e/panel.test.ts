@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { teletypeScene as scene, useHarness } from "../../harness/src/index.ts";
 
-const { teletype: session } = useHarness();
+const { teletype } = useHarness();
 
 // TODO: fails because the PARAM position assumes 16 scene slots (an earlier
 // fork's layout). This firmware has 32 (SCENE_SLOTS in module/flash.h), and in
@@ -14,7 +14,7 @@ test(
   "front button opens scene read mode; a held second press loads the scene chosen by PARAM",
   { todo: "PARAM position assumes 16 scene slots; see comment" },
   async () => {
-    const tt = await session({
+    const tt = await teletype({
       scenes: { 0: scene({ I: ["X 100"] }), 7: scene({ I: ["X 107"] }, "SEVEN") },
     });
     // 16 slots, two knob positions per slot with a dead zone between them
@@ -36,7 +36,7 @@ test(
 );
 
 test("i2c leader messages are logged", async () => {
-  const tt = await session();
+  const tt = await teletype();
   const mark = (await tt.state()).logSeq;
   await tt.command("JF.TR 1 1");
   const tx = await tt.log(mark, ["ii_tx"]);
@@ -45,7 +45,7 @@ test("i2c leader messages are logged", async () => {
 });
 
 test("i2c follower responses are returned to scripts", async () => {
-  const tt = await session();
+  const tt = await teletype();
   // TI.IN 1 sends port 4 to the TELEXi at 0x68, then reads 2 bytes
   await tt.iiResponse(0x68, 4, [0x12, 0x34]);
   await tt.command("X TI.IN 1");

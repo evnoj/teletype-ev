@@ -1,0 +1,59 @@
+# Tasks for working on the firmware: mise run <task> (https://mise.jdx.dev).
+#
+# The end-to-end tests run the firmware in the emulator harness (harness/).
+# The harness runs built files and never builds them, so each test task first
+# builds what it needs into build/harness/ with make, which is incremental.
+#
+# Containers are run with $CONTAINER_TOOL (default docker). To use another
+# tool, put this in mise.local.toml (gitignored):
+#   [env]
+#   CONTAINER_TOOL = "podman"
+
+[env]
+AVR32_HARNESS_ARTIFACTS = "{{config_root}}/build/harness"
+
+[tasks."setup:submodules"]
+description = "Check out the libavr32 and harness submodules"
+# only what isn't checked out yet: updating an initialized submodule would
+# reset one you had moved on purpose
+run = "for m in libavr32 harness; do [ -e $m/.git ] || git submodule update --init $m; done"
+sources = [".gitmodules"]
+outputs = ["libavr32/.git", "harness/.git"]
+
+[tasks."build:native"]
+description = "Build the firmware for the harness's native backend (build/harness/teletype.native)"
+depends = ["setup:submodules"]
+run = "make harness-native"
+
+[tasks."build:elf"]
+description = "Build the real AVR32 firmware for the harness's avr32 backend (build/harness/teletype.elf)"
+depends = ["setup:submodules"]
+run = "make harness-elf"
+
+[tasks.build]
+description = "Build everything the harness can run"
+depends = ["build:native", "build:elf"]
+
+[tasks.test]
+description = "End-to-end tests on the native backend (fast; use while iterating)"
+depends = ["build:native"]
+run = "node --test --test-concurrency=4 tests/e2e/*.test.ts"
+
+[tasks."test:avr32"]
+description = "End-to-end tests on the real AVR32 binary (slower, hardware-faithful; use to confirm)"
+depends = ["build:elf"]
+env = { AVR32_HARNESS_BACKEND = "avr32" }
+run = "node --test --test-concurrency=4 tests/e2e/*.test.ts"
+
+[tasks.harness]
+description = "The harness CLI, e.g. mise run harness -- start teletype"
+run = "node harness/bin/avr32-harness.js"
+
+[tasks."harness:down"]
+description = "Stop this checkout's harness container"
+run = "node harness/bin/avr32-harness.js down"
+
+[tasks.perf]
+description = "Instruction counts of the busy scene on the native backend"
+depends = ["build:native"]
+run = "node harness/bin/avr32-harness.js perf tests/perf/busy-scene.ts --artifact teletype.native"
