@@ -393,8 +393,8 @@ void ss_delete_script_command(scene_state_t *ss, uint8_t script_idx,
     uint8_t script_len = ss_get_script_len(ss, script_idx);
     if (command_idx >= SCRIPT_MAX_COMMANDS || command_idx >= script_len) return;
 
-    if (script_len &&
-        ss_get_script_command(ss, script_idx, command_idx)->length) {
+    if (script_len && !command_is_empty(ss_get_script_command(
+                          ss, script_idx, command_idx))) {
         script_len--;
         ss_set_script_len(ss, script_idx, script_len);
 
@@ -407,6 +407,7 @@ void ss_delete_script_command(scene_state_t *ss, uint8_t script_idx,
         tele_command_t blank_command;
         blank_command.length = 0;
         blank_command.comment = false;
+        blank_command.comment_len = 0;
         ss_set_script_command(ss, script_idx, script_len, &blank_command);
     }
 }

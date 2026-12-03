@@ -231,10 +231,46 @@ TEST print_command_corpus_should_be_unchanged() {
     PASS();
 }
 
+TEST parser_comments() {
+    const char* round_trip[] = { "X 1 // set x", "// just a note",
+                                 "IF X: TR.P 1 // fire", "//",
+                                 "// 0123456789012345678901234567" };
+    for (size_t i = 0; i < sizeof(round_trip) / sizeof(round_trip[0]); i++) {
+        const char* text = round_trip[i];
+        tele_command_t cmd;
+        char error_msg[TELE_ERROR_MSG_LENGTH];
+        ASSERT_EQm(text, parse(text, &cmd, error_msg), E_OK);
+        ASSERT_EQm(text, validate(&cmd, error_msg), E_OK);
+        char out[32];
+        print_command(&cmd, out);
+        ASSERT_STR_EQ(text, out);
+    }
+
+    tele_command_t cmd;
+    char error_msg[TELE_ERROR_MSG_LENGTH];
+    ASSERT_EQ(parse("X 1 // set x", &cmd, error_msg), E_OK);
+    ASSERT_EQ(cmd.length, 2);
+    ASSERT_EQ(command_comment_text_len(&cmd), 6);
+    ASSERT(!command_is_empty(&cmd));
+
+    ASSERT_EQ(parse("// note", &cmd, error_msg), E_OK);
+    ASSERT_EQ(cmd.length, 0);
+    ASSERT(!command_is_empty(&cmd));
+
+    ASSERT_EQ(parse("", &cmd, error_msg), E_OK);
+    ASSERT(command_is_empty(&cmd));
+
+    ASSERT_EQ(parse("X 1 // not a real op", &cmd, error_msg), E_OK);
+    ASSERT_EQ(parse_and_validate_helper("CV // 1 2"), E_NEED_PARAMS);
+
+    PASS();
+}
+
 SUITE(parser_suite) {
     RUN_TEST(should_parse_and_validate);
     RUN_TEST(parser_test_sub_commands);
     RUN_TEST(parser_should_return_op);
     RUN_TEST(parser_should_return_mod);
     RUN_TEST(print_command_corpus_should_be_unchanged);
+    RUN_TEST(parser_comments);
 }

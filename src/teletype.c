@@ -168,6 +168,7 @@ static process_result_t _run_script_with_exec_state(scene_state_t *ss,
 
         // Commented code doesn't run.
         if (ss_get_script_comment(ss, script_no, i)) continue;
+        if (ss_get_script_command(ss, script_no, i)->length == 0) continue;
 
         // BREAK implemented with break...
         if (es_variables(es)->breaking) break;

@@ -165,6 +165,28 @@ TEST test_deserialize_fragment_script_basic() {
     PASS();
 }
 
+TEST test_deserialize_fragment_script_comments() {
+    scene_state_t scene;
+    ss_init(&scene);
+
+    char text[SCENE_TEXT_LINES][SCENE_TEXT_CHARS];
+    memset(text, 0, SCENE_TEXT_LINES * SCENE_TEXT_CHARS);
+
+    deserialize_fragment("#1\n// HEADER\nTR.P 4 // FIRE\n\n", &scene, &text);
+    ASSERT_EQ(scene.scripts[0].l, 2);
+    ASSERT_EQ(scene.scripts[0].c[0].length, 0);
+    ASSERT_EQ(scene.scripts[0].c[0].comment_len, 8);
+    ASSERT_EQ(scene.scripts[0].c[1].length, 2);
+
+    char out[32];
+    print_command(&scene.scripts[0].c[0], out);
+    ASSERT_STR_EQ("// HEADER", out);
+    print_command(&scene.scripts[0].c[1], out);
+    ASSERT_STR_EQ("TR.P 4 // FIRE", out);
+
+    PASS();
+}
+
 SUITE(serialize_scene_suite) {
     log_init();
     init_serializers();
@@ -187,5 +209,6 @@ SUITE(serialize_scene_suite) {
     RUN_TESTp(test_round_trip_file, "../presets/tt08.txt",
               "./test_output/tt08.txt");
     RUN_TEST(test_deserialize_fragment_script_basic);
+    RUN_TEST(test_deserialize_fragment_script_comments);
     log_print();
 }

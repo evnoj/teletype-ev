@@ -17,7 +17,8 @@ const size_t kMaxTokenLength = 32;
 
 error_t scanner(const char *data, tele_command_t *out,
                 char error_msg[TELE_ERROR_MSG_LENGTH]) {
-    const size_t len = strlen(data);
+    const char *comment = strstr(data, "//");
+    const size_t len = comment ? (size_t)(comment - data) : strlen(data);
 
     // required ragel declarations
     int cs;                       // machine state
@@ -35,6 +36,7 @@ error_t scanner(const char *data, tele_command_t *out,
     error_msg[0] = 0;
     out->length = 0;
     out->separator = -1;
+    out->comment_len = 0;
 
     %%{
         separator = [ \n\t];
@@ -127,6 +129,14 @@ error_t scanner(const char *data, tele_command_t *out,
     if (cs == scanner_error || cs < scanner_first_final) {
         strcpy(error_msg, "SCAN!");
         return E_PARSE;
+    }
+
+    if (comment) {
+        const char *text = comment + 2;
+        size_t text_len = strlen(text);
+        if (text_len > command_comment_room(out)) return E_LENGTH;
+        out->comment_len = text_len + 1;
+        memcpy(command_comment_text(out), text, text_len);
     }
 
     return E_OK;

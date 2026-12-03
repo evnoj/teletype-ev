@@ -2,6 +2,7 @@
 
 ## v5.0.x:
 
+- **NEW**: `//` starts a comment that runs to the end of the line; comment-only lines are kept and skipped when the script runs
 - **FIX**: fix risk of crash/corruption in help mode reverse search
 
 ## v5.0.0
