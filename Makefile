@@ -58,21 +58,24 @@ FIRMWARE_IMAGE ?= docker.io/dewb/monome-build
 
 -include harness/harness.mk
 
-# module/Makefile derives the version from ../.git/HEAD and ../.git/index. In
-# a linked git worktree .git is a file, so those don't exist: --old-file lets
-# make accept that, and mounting the main checkout at its own path (rather
-# than /target) lets git inside the container follow the worktree's gitdir.
-# The stale version file is removed because --old-file would keep it.
-GIT_MAIN := $(patsubst %/.git,%,$(shell git rev-parse --path-format=absolute --git-common-dir 2>/dev/null))
-ifeq ($(GIT_MAIN),$(CURDIR))
+# module/Makefile derives the version from ../.git/HEAD and ../.git/index, and
+# runs git. In a plain checkout mounting it at /target is enough. In a linked
+# worktree or a submodule, .git is a file pointing at a git directory
+# elsewhere: there the checkout and that git directory are mounted at their
+# own paths so git still works in the container, and --old-file lets make
+# accept the two missing prerequisites. The stale version file is removed
+# because --old-file would keep it.
+GIT_COMMON := $(shell git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+ifeq ($(GIT_COMMON),$(CURDIR)/.git)
 FIRMWARE_MOUNT := -v "$(CURDIR)":/target
 FIRMWARE_MAKE := make
 else
-FIRMWARE_MOUNT := -v "$(GIT_MAIN)":"$(GIT_MAIN)" -w "$(CURDIR)"
+FIRMWARE_MOUNT := -v "$(CURDIR)":"$(CURDIR)" -v "$(GIT_COMMON)":"$(GIT_COMMON)" -w "$(CURDIR)"
 FIRMWARE_MAKE := rm -f gitversion.c; make -o ../.git/HEAD -o ../.git/index
 endif
 
 harness-elf: $(HARNESS_IMAGE_FILE)
+	@mkdir -p $(HARNESS_ARTIFACTS)
 	$(CONTAINER_TOOL) run --rm $(FIRMWARE_MOUNT) $(FIRMWARE_IMAGE) "cd module; $(FIRMWARE_MAKE)"
 	@cmp -s module/teletype.elf $(HARNESS_ARTIFACTS)/teletype.elf || cp module/teletype.elf $(HARNESS_ARTIFACTS)/teletype.elf
 
