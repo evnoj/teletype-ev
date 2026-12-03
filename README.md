@@ -40,7 +40,9 @@ http://monome.org/docs/teletype
 - `src`: source code for the teletype algorithm
 - `module`: `main.c` and additional code for the Eurorack module (e.g. IO and UI)
 - `tests`: algorithm tests, plus end-to-end tests of the module (`tests/e2e`)
-- `harness`: emulator test harness (submodule)
+- `harness`: emulator test harness (submodule), with two backends: the firmware
+  built for the host against mock hardware, and the real AVR32 binary in an
+  instruction-level emulator
 - `simulator`: a (very) simple teletype command parser and simulator
 - `docs`: files used to generate the teletype manual
 
@@ -97,29 +99,97 @@ In the case of line ending issues `make test` may fail, in this case
 
 `tests/e2e` holds behavior tests that run the whole firmware, unmodified, in an
 emulator. They type on the keyboard, read the screen, send triggers, and measure CV
-and TR outputs on virtual time. They use the
-[monome-avr32-test-harness](harness/README.md) submodule. That needs
-[lima](https://lima-vm.io) and node 24 or later; the first run creates a VM, which
-takes a few minutes.
+and TR outputs on virtual time, through the TypeScript API of the
+[monome-avr32-test-harness](harness/README.md) submodule.
 
 ```bash
-git submodule update --init           # libavr32 and harness
-harness/bin/avr32-harness.js test     # runs tests/e2e/*.test.ts
+mise run test          # build what is needed, then run tests/e2e/*.test.ts
 ```
 
-To explore interactively:
+You need [mise](https://mise.jdx.dev), node 24 or later, make, and a container
+tool. Containers are run with `docker` unless you say otherwise in a
+`mise.local.toml` (gitignored):
+
+```toml
+[env]
+CONTAINER_TOOL = "podman"
+```
+
+The first run builds the harness image, which takes a minute or two.
+
+#### How it fits together
+
+The harness runs built firmware and never builds it. This repo builds what the
+harness needs into `build/harness/` (gitignored), with make so that rebuilds are
+incremental, and the tests expect to find it there:
+
+- `build/harness/teletype.native`: the firmware compiled for Linux against the
+  harness's mock hardware (`make harness-native`, rules from `harness/harness.mk`).
+- `build/harness/teletype.elf`: the real AVR32 firmware, the same build you flash
+  (`make harness-elf`, which runs `module/Makefile` in the toolchain container).
+- `build/harness/.image`: the id of the harness image (`make harness-image`).
+
+The mise tasks wrap those targets:
+
+- `mise run test`: build the native binary and run the tests on it. Seconds. Use
+  while iterating.
+- `mise run test:avr32`: build the ELF and run the same tests on the real binary. A
+  few minutes. Use to confirm.
+- `mise run build`: build both artifacts without testing.
+- `mise run harness -- ARGS`: the harness CLI, e.g.
+  `mise run harness -- start teletype`.
+- `mise run harness:down`: stop this checkout's harness container.
+- `mise run perf`: instruction counts for `tests/perf/busy-scene.ts`.
+
+To run a subset, call node directly once the artifacts exist:
+`node --test tests/e2e/live.test.ts` (add `AVR32_HARNESS_BACKEND=avr32` for the real
+binary).
+
+#### Two emulators
+
+The same tests and commands run on either of the harness's backends:
+
+- **native** (the default) runs `teletype.native`. It is fast, a few seconds for the
+  whole suite, and is what you want while writing code or tests.
+- **avr32** runs `teletype.elf`, the binary you would flash, in an
+  instruction-level emulator of the AT32UC3B0512 (`harness/avr32emu/`). It is much
+  slower but behaves like the hardware: real boot and instruction timing,
+  interrupts that preempt the main loop, the firmware's own 1001.6 Hz tick, and CPU
+  exceptions where the native build would quietly carry on or crash the host
+  process.
+
+Use avr32 to confirm a native result, to chase a timing or memory bug, or as a pass
+before flashing. Both backends should agree. Where they legitimately differ is
+timing, so a test that samples exactly at a poll edge can pass on one and fail on
+the other:
+
+- boot takes the firmware's real init time, about 1.5 s of virtual time, so
+  absolute timestamps and `TIME` are offset by it
+- the tick is the firmware's own 1001.6 Hz rather than an ideal 1 kHz
+- input is seen at the firmware's next poll: 47 ms for the keyboard, 20 ms for a
+  grid or arc, 50 ms for the front button
+
+Advance a little past the poll before asserting, rather than assuming an input
+takes effect at once. `harness/avr32emu/BUGS.md` lists firmware bugs that only the
+avr32 backend shows, with steps to reproduce them on hardware.
+
+#### Exploring by hand, or from a script
+
+Each checkout gets its own harness container, started on first use. Instances
+(running modules) persist in it between commands:
 
 ```bash
-H=harness/bin/avr32-harness.js
-$H start                    # boots a teletype; prints a session id
+H="mise run harness --"
+$H start teletype           # boots a teletype; add --backend avr32 for the real binary
 $H run "CV 1 V 5" "TR.P 2"  # type commands in live mode
 $H screen                   # decoded screen text (--png FILE for an image)
 $H state                    # CV volts, TR states, mode
 $H log --type cv,tr         # timestamped output changes
+$H stop
 ```
 
-`harness/bin/avr32-harness.js perf tests/perf/busy-scene.ts --baseline main`
-compares deterministic instruction counts of the firmware with another ref.
+For anything with loops or waits, write a short TypeScript file against the same
+API the tests use and run it with `node`; see "Scripting" in `harness/README.md`.
 
 ## Ragel
 

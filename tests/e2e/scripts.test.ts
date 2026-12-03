@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { teletypeScene as scene, useHarness } from "../../harness/src/index.ts";
 
-const { teletype: session } = useHarness();
+const { teletype } = useHarness();
 
 const scripts = scene({
   "1": ["A ADD A 1"],
@@ -11,7 +11,7 @@ const scripts = scene({
 });
 
 test("trigger input runs its script on the rising edge", async () => {
-  const tt = await session({ scene: scripts });
+  const tt = await teletype({ scene: scripts });
   await tt.trigger(1);
   await tt.trigger(1);
   await tt.trigger(2);
@@ -21,7 +21,7 @@ test("trigger input runs its script on the rising edge", async () => {
 });
 
 test("SCRIPT.POL 2 runs the script on the falling edge only", async () => {
-  const tt = await session({ scene: scripts });
+  const tt = await teletype({ scene: scripts });
   await tt.command("SCRIPT.POL 1 2");
   await tt.trIn(1, true);
   await tt.advance(5);
@@ -34,7 +34,7 @@ test("SCRIPT.POL 2 runs the script on the falling edge only", async () => {
 test("metro script runs every M ms", async () => {
   // M only sets the reload value; without M.RESET the first tick comes after the
   // default 1000ms period
-  const tt = await session({ scene: scene({ I: ["M 50", "M.RESET", "TR.TIME 1 5"], M: ["TR.P 1"] }) });
+  const tt = await teletype({ scene: scene({ I: ["M 50", "M.RESET", "TR.TIME 1 5"], M: ["TR.P 1"] }) });
   const mark = (await tt.state()).logSeq;
   await tt.advance(1000);
   const rises = (await tt.log(mark, ["tr"])).filter((e) => e.type === "tr" && e.high);
@@ -43,7 +43,7 @@ test("metro script runs every M ms", async () => {
 });
 
 test("DEL delays a command", async () => {
-  const tt = await session();
+  const tt = await teletype();
   await tt.type("DEL 200: CV 1 V 1");
   const mark = (await tt.state()).logSeq;
   const start = await tt.time();

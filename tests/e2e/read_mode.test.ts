@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { teletypeScene as scene, useHarness, type TeletypeSession } from "../../harness/src/index.ts";
+import { teletypeScene as scene, useHarness, type TeletypeInstance } from "../../harness/src/index.ts";
 
-const { teletype: session } = useHarness();
+const { teletype } = useHarness();
 
 // pattern 1 holds 10, 20, 30 in its first three rows
 const patterns = [
@@ -27,7 +27,7 @@ const scenes = {
 // The harness reports read mode as "unknown", so read mode is recognized by its
 // screen: the /N/ banner in the scripts view, the brightness 4 line at x=10 in
 // the patterns view.
-async function readView(tt: TeletypeSession): Promise<"scripts" | "patterns" | undefined> {
+async function readView(tt: TeletypeInstance): Promise<"scripts" | "patterns" | undefined> {
   await tt.advance(70);
   const screen = await tt.screen();
   if (/^\S \/\d+\/+$/.test(screen.lines[7])) return "scripts";
@@ -35,20 +35,20 @@ async function readView(tt: TeletypeSession): Promise<"scripts" | "patterns" | u
   return undefined;
 }
 
-async function openRead(tt: TeletypeSession, slot = 3) {
+async function openRead(tt: TeletypeInstance, slot = 3) {
   await tt.key("esc");
   for (let i = 0; i < slot; i++) await tt.key("]");
   await tt.key("enter");
   await tt.advance(70);
 }
 
-async function bottomLine(tt: TeletypeSession): Promise<string> {
+async function bottomLine(tt: TeletypeInstance): Promise<string> {
   await tt.advance(70);
   return (await tt.screenText())[7];
 }
 
 test("enter in the scene picker shows the scene read-only while the live scene keeps running", async () => {
-  const tt = await session({ scenes });
+  const tt = await teletype({ scenes });
   await openRead(tt);
   assert.equal(await readView(tt), "scripts");
   const lines = await tt.screenText();
@@ -68,7 +68,7 @@ test("enter in the scene picker shows the scene read-only while the live scene k
 });
 
 test("ctrl-enter loads the scene and returns to the last live, edit or pattern mode", async () => {
-  const tt = await session({ scenes });
+  const tt = await teletype({ scenes });
   await tt.key("tab");
   await openRead(tt);
   await tt.key("esc");
@@ -79,7 +79,7 @@ test("ctrl-enter loads the scene and returns to the last live, edit or pattern m
 });
 
 test("esc goes from read mode to the picker and back", async () => {
-  const tt = await session({ scenes });
+  const tt = await teletype({ scenes });
   await openRead(tt);
   await tt.key("esc");
   assert.equal(await tt.mode(), "preset_read");
@@ -88,7 +88,7 @@ test("esc goes from read mode to the picker and back", async () => {
 });
 
 test("[ and ] switch scripts in read mode", async () => {
-  const tt = await session({ scenes });
+  const tt = await teletype({ scenes });
   await openRead(tt);
   await tt.key("]");
   await tt.advance(70);
@@ -98,7 +98,7 @@ test("[ and ] switch scripts in read mode", async () => {
 });
 
 test("lines copied in read mode paste into the live scene", async () => {
-  const tt = await session({ scenes });
+  const tt = await teletype({ scenes });
   await openRead(tt);
   await tt.key("shift-down", "ctrl-c", "shift-tab", "tab");
   assert.equal(await tt.mode(), "edit");
@@ -107,7 +107,7 @@ test("lines copied in read mode paste into the live scene", async () => {
 });
 
 test("pattern values copied in read mode paste into pattern mode", async () => {
-  const tt = await session({ scenes });
+  const tt = await teletype({ scenes });
   await openRead(tt);
   await tt.key("tab", "down", "down", "alt-c", "shift-tab", "tab", "tab");
   assert.equal(await tt.mode(), "pattern");
@@ -116,7 +116,7 @@ test("pattern values copied in read mode paste into pattern mode", async () => {
 });
 
 test("tab switches read mode between scripts and patterns", async () => {
-  const tt = await session({ scenes });
+  const tt = await teletype({ scenes });
   await openRead(tt);
   await tt.key("tab");
   assert.equal(await readView(tt), "patterns");
@@ -126,13 +126,13 @@ test("tab switches read mode between scripts and patterns", async () => {
 });
 
 test("shift-tab does nothing until a scene has been viewed", async () => {
-  const tt = await session({ scenes });
+  const tt = await teletype({ scenes });
   await tt.key("shift-tab");
   assert.equal(await tt.mode(), "live");
 });
 
 test("shift-tab flips between read mode and the last live, edit or pattern mode, each keeping its view", async () => {
-  const tt = await session({ scenes });
+  const tt = await teletype({ scenes });
   await openRead(tt);
   await tt.key("shift-tab");
   assert.equal(await tt.mode(), "live");
@@ -154,7 +154,7 @@ test("shift-tab flips between read mode and the last live, edit or pattern mode,
 });
 
 test("edit mode keeps the selected line and typed text across mode switches", async () => {
-  const tt = await session({ scene: scene({ "1": ["A 1"] }) });
+  const tt = await teletype({ scene: scene({ "1": ["A 1"] }) });
   await tt.key("tab", "down");
   await tt.type("Y 2");
   await tt.key("tab", "tab", "tab");
@@ -165,7 +165,7 @@ test("edit mode keeps the selected line and typed text across mode switches", as
 });
 
 test("edit mode discards typed text after a scene load or a switch to another script", async () => {
-  const tt = await session({ scenes: { 0: scene({ "1": ["A 1"] }), 3: scenes[3] } });
+  const tt = await teletype({ scenes: { 0: scene({ "1": ["A 1"] }), 3: scenes[3] } });
   await tt.key("tab");
   await tt.type("Y 2");
   await tt.key("alt-f2", "alt-f1");
@@ -178,7 +178,7 @@ test("edit mode discards typed text after a scene load or a switch to another sc
 });
 
 test("live mode keeps typed text and the history position across mode switches", async () => {
-  const tt = await session();
+  const tt = await teletype();
   await tt.type("X 9");
   await tt.key("tab", "tab", "tab");
   assert.equal(await bottomLine(tt), "> X 9");

@@ -1,7 +1,7 @@
 // A scene exercising scripts, metro, delays, patterns and slews, with live
 // mode screen refreshes and typed commands.
-// run with: harness/bin/avr32-harness.js perf tests/perf/busy-scene.ts [--baseline REF]
-import type { PerfScenario, TeletypeSession } from "../../harness/src/index.ts";
+// run with: mise run perf   (see README: End-to-end tests)
+import type { PerfScenario, TeletypeInstance } from "../../harness/src/index.ts";
 
 const scene = `PERF BUSY
 
@@ -29,8 +29,8 @@ P.L 16
 `;
 
 export default {
-  session: { scene },
-  async run(tt: TeletypeSession) {
+  instance: { scene },
+  async run(tt: TeletypeInstance) {
     await tt.advance(5000);
     await tt.type("X 0\n");
     await tt.type("L 1 4: TR.P I\n");

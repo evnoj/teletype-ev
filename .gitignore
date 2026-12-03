@@ -55,3 +55,7 @@ __pycache__/
 /docs/cheatsheet/*
 !/docs/cheatsheet/cs-common.tex
 /docs/testServe/
+
+# emulator harness artifacts and per-user mise settings
+/build/
+mise.local.toml

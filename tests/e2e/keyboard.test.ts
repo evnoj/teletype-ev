@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { teletypeScene as scene, useHarness } from "../../harness/src/index.ts";
 
-const { teletype: session } = useHarness();
+const { teletype } = useHarness();
 
 test("tab cycles live, edit and pattern modes", async () => {
-  const tt = await session();
+  const tt = await teletype();
   assert.equal(await tt.mode(), "live");
   await tt.key("tab");
   assert.equal(await tt.mode(), "edit");
@@ -16,7 +16,7 @@ test("tab cycles live, edit and pattern modes", async () => {
 });
 
 test("alt-F1 opens script 1 in the editor", async () => {
-  const tt = await session();
+  const tt = await teletype();
   await tt.key("alt-f1");
   assert.equal(await tt.mode(), "edit");
   await tt.type("CV 1 V 2\n");
@@ -28,7 +28,7 @@ test("alt-F1 opens script 1 in the editor", async () => {
 });
 
 test("ctrl-F1 toggles the mute for script 1", async () => {
-  const tt = await session({ scene: scene({ "1": ["A ADD A 1"] }) });
+  const tt = await teletype({ scene: scene({ "1": ["A ADD A 1"] }) });
   await tt.key("ctrl-f1");
   assert.equal((await tt.vars()).mutes[0], 1);
   await tt.trigger(1);
@@ -38,14 +38,14 @@ test("ctrl-F1 toggles the mute for script 1", async () => {
 });
 
 test("shifted characters are typed", async () => {
-  const tt = await session();
+  const tt = await teletype();
   await tt.command("X 3; Y 4");
   await tt.command("Z + X Y");
   assert.equal((await tt.vars()).z, 7);
 });
 
 test("backspace edits the input line", async () => {
-  const tt = await session();
+  const tt = await teletype();
   await tt.type("X 12");
   await tt.key("backspace");
   await tt.type("3\n");
