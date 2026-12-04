@@ -154,6 +154,15 @@ mode is refused. Tests marked "(finding)" assert what the firmware does today
 where that is a bug (`harness/avr32emu/BUGS.md`, "i2c"); the `todo` next to
 them says what it should do.
 
+`tests/e2e/i2c-whimsical.test.ts` runs teletype with Just Friends and W/ running
+their own firmware: the vendor images on the harness's models of their boards.
+It checks that the JF and W/ ops do on the module what they say, on both kinds
+of bus, and records two findings about the bus. It is skipped unless
+`build/harness/justfriends.elf` and `wslash.elf` exist; those artifacts are
+packed from the images by `harness/tools/pack-arm-image.mjs`
+(`harness/armemu/README.md`), which this repo does not do because it does not
+hold the images.
+
 #### Two emulators
 
 The same tests and commands run on either of the harness's backends:
