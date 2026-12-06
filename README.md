@@ -100,7 +100,7 @@ In the case of line ending issues `make test` may fail, in this case
 `tests/e2e` holds behavior tests that run the whole firmware, unmodified, in an
 emulator. They type on the keyboard, read the screen, send triggers, and measure CV
 and TR outputs on virtual time, through the TypeScript API of the
-[avr32-emulator-harness](harness/README.md) submodule.
+[modulemu-harness](harness/README.md) submodule.
 
 ```bash
 mise run test          # build what is needed, then run tests/e2e/*.test.ts
@@ -142,26 +142,23 @@ The mise tasks wrap those targets:
 - `mise run perf`: instruction counts for `tests/perf/busy-scene.ts`.
 
 To run a subset, call node directly once the artifacts exist:
-`node --test tests/e2e/live.test.ts` (add `AVR32_HARNESS_BACKEND=avr32` for the real
+`node --test tests/e2e/live.test.ts` (add `MODULEMU_BACKEND=avr32` for the real
 binary).
 
 `tests/e2e/i2c-realistic.test.ts` tests teletype as an i2c leader on a bus that
 behaves like the wire (`{ i2c: "realistic" }`, see the harness README and
-`harness/avr32emu/I2C.md`): byte timing, an empty bus, stuck lines, and two
+`harness/rack/I2C.md`): byte timing, an empty bus, stuck lines, and two
 teletypes arbitrating. It needs the real firmware's TWI driver, so it only runs
 under `mise run test:avr32`; on the native backend one test checks that the
 mode is refused. Tests marked "(finding)" assert what the firmware does today
 where that is a bug (`harness/avr32emu/BUGS.md`, "i2c"); the `todo` next to
 them says what it should do.
 
-`tests/e2e/i2c-whimsical.test.ts` runs teletype with Just Friends and W/ running
-their own firmware: the vendor images on the harness's models of their boards.
-It checks that the JF and W/ ops do on the module what they say, on both kinds
-of bus, and records two findings about the bus. It is skipped unless
-`build/harness/justfriends.elf` and `wslash.elf` exist; those artifacts are
-packed from the images by `harness/tools/pack-arm-image.mjs`
-(`harness/armemu/README.md`), which this repo does not do because it does not
-hold the images.
+Tests of teletype together with other modules' firmware (ansible, Just Friends,
+W/) are not here: they live in the `modulemu-tests` repo, which builds this
+firmware with its own copy of the harness (`make harness-native harness-elf
+HARNESS_DIR=... HARNESS_ARTIFACTS=...`). Tests here need only teletype; another
+device on the bus is the harness's leader or a canned follower (`iiResponse`).
 
 #### Two emulators
 

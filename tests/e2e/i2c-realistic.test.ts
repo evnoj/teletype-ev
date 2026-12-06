@@ -1,4 +1,4 @@
-// Teletype as an i2c leader on a realistic bus (harness/avr32emu/I2C.md): the
+// Teletype as an i2c leader on a realistic bus (harness/rack/I2C.md): the
 // bus behaves like the wire, with real byte timing, NACKs, stuck lines and
 // arbitration. Only the avr32 backend has a TWI peripheral to be realistic
 // about, so everything but the first test is skipped on the native backend.
@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { teletypeScene as scene, useHarness, type TeletypeInstance } from "../../harness/src/index.ts";
 
-const avr32 = process.env.AVR32_HARNESS_BACKEND === "avr32";
+const avr32 = process.env.MODULEMU_BACKEND === "avr32";
 
 // teletype's ops for ansible (CV 5-8) and just friends
 const ANSIBLE = 0x20;

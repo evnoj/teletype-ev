@@ -10,7 +10,7 @@
 #   CONTAINER_TOOL = "podman"
 
 [env]
-AVR32_HARNESS_ARTIFACTS = "{{config_root}}/build/harness"
+MODULEMU_ARTIFACTS = "{{config_root}}/build/harness"
 
 [tasks."setup:submodules"]
 description = "Check out the libavr32 and harness submodules"
@@ -42,18 +42,18 @@ run = "node --test --test-concurrency=4 tests/e2e/*.test.ts"
 [tasks."test:avr32"]
 description = "End-to-end tests on the real AVR32 binary (slower, hardware-faithful; use to confirm)"
 depends = ["build:elf"]
-env = { AVR32_HARNESS_BACKEND = "avr32" }
+env = { MODULEMU_BACKEND = "avr32" }
 run = "node --test --test-concurrency=4 tests/e2e/*.test.ts"
 
 [tasks.harness]
 description = "The harness CLI, e.g. mise run harness -- start teletype"
-run = "node harness/bin/avr32-harness.js"
+run = "node harness/bin/modulemu.js"
 
 [tasks."harness:down"]
 description = "Stop this checkout's harness container"
-run = "node harness/bin/avr32-harness.js down"
+run = "node harness/bin/modulemu.js down"
 
 [tasks.perf]
 description = "Instruction counts of the busy scene on the native backend"
 depends = ["build:native"]
-run = "node harness/bin/avr32-harness.js perf tests/perf/busy-scene.ts --artifact teletype.native"
+run = "node harness/bin/modulemu.js perf tests/perf/busy-scene.ts --artifact teletype.native"
