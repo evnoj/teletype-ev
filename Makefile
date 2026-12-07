@@ -44,19 +44,23 @@ format-all:
 # it needs, in $(HARNESS_ARTIFACTS):
 #   harness-native   teletype.native, this firmware compiled for Linux against
 #                    the harness's mock hardware (rules in harness/harness.mk)
+#   harness-image    the harness's container image (also from harness.mk)
 #   harness-elf      teletype.elf, the real firmware, built by the AVR32
 #                    toolchain container exactly as for flashing
 # Both are incremental. Normally run through mise (mise run test).
 
 # the docker-compatible CLI to run containers with; set yours in mise.local.toml
 CONTAINER_TOOL ?= docker
+# where the harness is and where built files go; a repo that tests several
+# modules together sets both to its own
+HARNESS_DIR ?= harness
 HARNESS_ARTIFACTS ?= build/harness
 HARNESS_MODULE := teletype
 HARNESS_VERSION ?= $(shell git describe --always --dirty --exclude '*' 2>/dev/null | tr '[a-z]' '[A-Z]')
 # the AVR32 cross toolchain
 FIRMWARE_IMAGE ?= docker.io/dewb/monome-build
 
--include harness/harness.mk
+-include $(HARNESS_DIR)/harness.mk
 
 # module/Makefile derives the version from ../.git/HEAD and ../.git/index, and
 # runs git. In a plain checkout mounting it at /target is enough. In a linked
